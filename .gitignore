@@ -1,0 +1,18 @@
+# Unreal build output and local editor state
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Config/User*.ini
+
+# Generated Visual Studio files and local tools
+/.vs/
+/.codex/
+/*.sln
+/*.slnx
+*.suo
+*.user
+
+# OS metadata
+.DS_Store
+Thumbs.db

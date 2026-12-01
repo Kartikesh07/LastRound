@@ -1,0 +1,5 @@
+* text=auto
+
+# Unreal packages need binary merge handling.
+*.uasset binary
+*.umap binary
