@@ -2,6 +2,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "Camera/CameraTypes.h"
+#include "Camera/PlayerCameraManager.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -235,6 +236,17 @@ void ALastRoundCharacter::StartSliding()
 	Movement->MaxWalkSpeedCrouched = static_cast<float>(EntrySpeed);
 	Movement->Velocity = HorizontalVelocity.GetSafeNormal() * EntrySpeed;
 
+	if (const APlayerController* PlayerController = GetController<APlayerController>())
+	{
+		if (APlayerCameraManager* CameraManager = PlayerController->PlayerCameraManager)
+		{
+			YawLimitsBeforeSlide = FSlideYawLimits{CameraManager, CameraManager->ViewYawMin, CameraManager->ViewYawMax};
+			const float EntryYaw = static_cast<float>(PlayerController->GetControlRotation().Yaw);
+			CameraManager->ViewYawMin = EntryYaw - SlideLookYawLimit;
+			CameraManager->ViewYawMax = EntryYaw + SlideLookYawLimit;
+		}
+	}
+
 	ConsumeMovementInputVector();
 	Crouch();
 	OnCharacterMovementUpdated.AddDynamic(this, &ALastRoundCharacter::CheckSlideSpeed);
@@ -257,6 +269,17 @@ void ALastRoundCharacter::StopSliding()
 	Movement->BrakingDecelerationWalking = PreviousSettings.BrakingDecelerationWalking;
 	Movement->MaxWalkSpeedCrouched = PreviousSettings.MaxWalkSpeedCrouched;
 	MovementSettingsBeforeSlide.Reset();
+
+	if (YawLimitsBeforeSlide.IsSet())
+	{
+		const FSlideYawLimits& PreviousLimits = YawLimitsBeforeSlide.GetValue();
+		if (APlayerCameraManager* CameraManager = PreviousLimits.CameraManager.Get())
+		{
+			CameraManager->ViewYawMin = PreviousLimits.MinYaw;
+			CameraManager->ViewYawMax = PreviousLimits.MaxYaw;
+		}
+		YawLimitsBeforeSlide.Reset();
+	}
 
 	UnCrouch();
 }

@@ -6,6 +6,7 @@
 #include "Misc/Optional.h"
 #include "LastRoundCharacter.generated.h"
 
+class APlayerCameraManager;
 class UCameraComponent;
 class UEnhancedInputLocalPlayerSubsystem;
 class UInputAction;
@@ -53,6 +54,13 @@ private:
 		double InitialHeightOffset;
 		double StartTime;
 		float Duration;
+	};
+
+	struct FSlideYawLimits
+	{
+		TWeakObjectPtr<APlayerCameraManager> CameraManager;
+		float MinYaw;
+		float MaxYaw;
 	};
 
 	void Move(const FInputActionValue& Value);
@@ -123,12 +131,16 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Slide", meta = (ClampMin = "0.01", Units = "s"))
 	float SlideCameraExitTime = 0.28f;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Slide", meta = (ClampMin = "0.0", ClampMax = "179.0", Units = "deg"))
+	float SlideLookYawLimit = 60.0f;
+
 	float WalkSpeed = 0.0f;
 	bool bSprintInputHeld = false;
 	float SprintFOVOffset = 0.0f;
 	TOptional<FSprintSpeedBlend> SprintSpeedBlend;
 	TOptional<FSlideMovementSettings> MovementSettingsBeforeSlide;
 	TOptional<FSlideCameraBlend> SlideCameraBlend;
+	TOptional<FSlideYawLimits> YawLimitsBeforeSlide;
 	FTimerHandle SlideTimer;
 	TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> InputSubsystem;
 };
