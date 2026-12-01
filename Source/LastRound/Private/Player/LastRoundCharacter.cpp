@@ -3,6 +3,7 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/CameraTypes.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -13,6 +14,7 @@
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "TimerManager.h"
+#include "Weapon/WeaponComponent.h"
 
 ALastRoundCharacter::ALastRoundCharacter()
 {
@@ -31,6 +33,22 @@ ALastRoundCharacter::ALastRoundCharacter()
 	FirstPersonCamera->SetupAttachment(GetRootComponent());
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0, 0.0, BaseEyeHeight));
 	FirstPersonCamera->bUsePawnControlRotation = true;
+	// Pulls first-person primitives toward the camera so they do not clip into walls.
+	FirstPersonCamera->SetEnableFirstPersonScale(true);
+	FirstPersonCamera->SetFirstPersonScale(0.6f);
+
+	ViewModelRoot = CreateDefaultSubobject<USceneComponent>(TEXT("ViewModelRoot"));
+	ViewModelRoot->SetupAttachment(FirstPersonCamera);
+
+	GunMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GunMesh"));
+	GunMesh->SetupAttachment(ViewModelRoot);
+	GunMesh->SetRelativeLocation(FVector(38.0, 14.0, -14.0));
+	GunMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GunMesh->SetCastShadow(false);
+	GunMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+
+	Weapon = CreateDefaultSubobject<UWeaponComponent>(TEXT("Weapon"));
+	Weapon->SetupAttachment(GunMesh, TEXT("Muzzle"));
 }
 
 void ALastRoundCharacter::PostInitializeComponents()
@@ -71,6 +89,7 @@ void ALastRoundCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResul
 	if (FMath::IsNearlyZero(HeightOffset))
 	{
 		SlideCameraBlend.Reset();
+		ViewModelRoot->SetRelativeLocation(FVector::ZeroVector);
 		return;
 	}
 
@@ -80,7 +99,10 @@ void ALastRoundCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResul
 	FHitResult Hit;
 	const bool bBlocked = GetWorld()->SweepSingleByChannel(Hit, OutResult.Location, BlendedLocation,
 		FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(CameraProbeRadius), QueryParams);
-	OutResult.Location = bBlocked ? Hit.Location : BlendedLocation;
+	const FVector ViewLocation = bBlocked ? Hit.Location : BlendedLocation;
+	ViewModelRoot->SetRelativeLocation(
+		FirstPersonCamera->GetComponentTransform().InverseTransformVector(ViewLocation - OutResult.Location));
+	OutResult.Location = ViewLocation;
 }
 
 void ALastRoundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -111,6 +133,11 @@ void ALastRoundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	if (SlideAction)
 	{
 		EnhancedInput->BindAction(SlideAction, ETriggerEvent::Started, this, &ALastRoundCharacter::StartSliding);
+	}
+
+	if (FireAction)
+	{
+		EnhancedInput->BindAction(FireAction, ETriggerEvent::Started, this, &ALastRoundCharacter::Fire);
 	}
 
 	if (const APlayerController* PlayerController = GetController<APlayerController>())
@@ -177,6 +204,11 @@ void ALastRoundCharacter::StartJumping()
 	}
 
 	Jump();
+}
+
+void ALastRoundCharacter::Fire()
+{
+	Weapon->TryFire();
 }
 
 void ALastRoundCharacter::StartSprinting()

@@ -11,6 +11,8 @@ class UCameraComponent;
 class UEnhancedInputLocalPlayerSubsystem;
 class UInputAction;
 class UInputMappingContext;
+class UStaticMeshComponent;
+class UWeaponComponent;
 struct FInputActionValue;
 struct FMinimalViewInfo;
 
@@ -66,6 +68,7 @@ private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
 	void StartJumping();
+	void Fire();
 	void StartSprinting();
 	void StopSprinting();
 	void BlendSprintSpeed(float TargetSpeed, float Duration);
@@ -79,6 +82,16 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
+
+	/** Follows view-only camera offsets so held items stay fixed on screen. */
+	UPROPERTY(VisibleAnywhere, Category = "Weapon")
+	TObjectPtr<USceneComponent> ViewModelRoot;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapon")
+	TObjectPtr<UStaticMeshComponent> GunMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapon")
+	TObjectPtr<UWeaponComponent> Weapon;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
@@ -97,6 +110,9 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> SlideAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> FireAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Movement|Sprint", meta = (ClampMin = "0.0", Units = "cm/s"))
 	float SprintSpeed = 850.0f;
