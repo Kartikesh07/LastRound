@@ -13,10 +13,12 @@
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
+#include "Player/LastRoundMovementComponent.h"
 #include "TimerManager.h"
 #include "Weapon/WeaponComponent.h"
 
-ALastRoundCharacter::ALastRoundCharacter()
+ALastRoundCharacter::ALastRoundCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<ULastRoundMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	bUseControllerRotationYaw = true;
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
@@ -78,31 +80,42 @@ void ALastRoundCharacter::Tick(float DeltaSeconds)
 	constexpr float FOVSmoothingTime = 0.12f;
 	const float FOVBlendAlpha = 1.0f - FMath::Exp(-DeltaSeconds / FOVSmoothingTime);
 	SprintFOVOffset = FMath::Lerp(SprintFOVOffset, SpeedAlpha * SprintFOVIncrease, FOVBlendAlpha);
+
+	const FVector WallNormal = GetLastRoundMovement().GetWallRunNormal();
+	const FVector ViewRight = FRotator(0.0, GetControlRotation().Yaw, 0.0).Quaternion().GetRightVector();
+	const double TargetRoll = FVector::DotProduct(ViewRight, WallNormal) * WallRunCameraLean;
+	constexpr double RollSmoothingTime = 0.1;
+	const double RollBlendAlpha = 1.0 - FMath::Exp(-DeltaSeconds / RollSmoothingTime);
+	WallRunCameraRoll = FMath::Lerp(static_cast<double>(WallRunCameraRoll), TargetRoll, RollBlendAlpha);
 }
 
 void ALastRoundCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	Super::CalcCamera(DeltaTime, OutResult);
 	OutResult.FOV += SprintFOVOffset;
+	OutResult.Rotation.Roll += WallRunCameraRoll;
 
+	const FVector BaseViewLocation = OutResult.Location;
 	const double HeightOffset = GetSlideCameraHeightOffset();
 	if (FMath::IsNearlyZero(HeightOffset))
 	{
 		SlideCameraBlend.Reset();
-		ViewModelRoot->SetRelativeLocation(FVector::ZeroVector);
-		return;
+	}
+	else
+	{
+		const FVector BlendedLocation = BaseViewLocation + GetActorUpVector() * HeightOffset;
+		const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(SlideCamera), false, this);
+		constexpr float CameraProbeRadius = 5.0f;
+		FHitResult Hit;
+		const bool bBlocked = GetWorld()->SweepSingleByChannel(Hit, BaseViewLocation, BlendedLocation,
+			FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(CameraProbeRadius), QueryParams);
+		OutResult.Location = bBlocked ? Hit.Location : BlendedLocation;
 	}
 
-	const FVector BlendedLocation = OutResult.Location + GetActorUpVector() * HeightOffset;
-	const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(SlideCamera), false, this);
-	constexpr float CameraProbeRadius = 5.0f;
-	FHitResult Hit;
-	const bool bBlocked = GetWorld()->SweepSingleByChannel(Hit, OutResult.Location, BlendedLocation,
-		FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(CameraProbeRadius), QueryParams);
-	const FVector ViewLocation = bBlocked ? Hit.Location : BlendedLocation;
-	ViewModelRoot->SetRelativeLocation(
-		FirstPersonCamera->GetComponentTransform().InverseTransformVector(ViewLocation - OutResult.Location));
-	OutResult.Location = ViewLocation;
+	const FTransform& CameraTransform = FirstPersonCamera->GetComponentTransform();
+	ViewModelRoot->SetRelativeLocationAndRotation(
+		CameraTransform.InverseTransformVector(OutResult.Location - BaseViewLocation),
+		CameraTransform.InverseTransformRotation(OutResult.Rotation.Quaternion()));
 }
 
 void ALastRoundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -118,6 +131,8 @@ void ALastRoundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	}
 
 	EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ALastRoundCharacter::Move);
+	EnhancedInput->BindAction(MoveAction, ETriggerEvent::Completed, this, &ALastRoundCharacter::StopMoving);
+	EnhancedInput->BindAction(MoveAction, ETriggerEvent::Canceled, this, &ALastRoundCharacter::StopMoving);
 	EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &ALastRoundCharacter::Look);
 	EnhancedInput->BindAction(JumpAction, ETriggerEvent::Started, this, &ALastRoundCharacter::StartJumping);
 	EnhancedInput->BindAction(JumpAction, ETriggerEvent::Completed, this, &ALastRoundCharacter::StopJumping);
@@ -158,6 +173,7 @@ void ALastRoundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 
 void ALastRoundCharacter::DestroyPlayerInputComponent()
 {
+	StopMoving();
 	StopSliding();
 	StopSprinting();
 	if (SprintSpeedBlend.IsSet())
@@ -177,16 +193,27 @@ void ALastRoundCharacter::DestroyPlayerInputComponent()
 
 void ALastRoundCharacter::Move(const FInputActionValue& Value)
 {
+	const FVector2D Movement = Value.Get<FVector2D>();
+	GetLastRoundMovement().SetWallRunInput(Movement.Y > KINDA_SMALL_NUMBER);
 	if (MovementSettingsBeforeSlide.IsSet())
 	{
 		return;
 	}
 
-	const FVector2D Movement = Value.Get<FVector2D>();
 	const FRotator YawRotation(0.0, GetControlRotation().Yaw, 0.0);
 	const FRotationMatrix Rotation(YawRotation);
 	AddMovementInput(Rotation.GetUnitAxis(EAxis::X), Movement.Y);
 	AddMovementInput(Rotation.GetUnitAxis(EAxis::Y), Movement.X);
+}
+
+void ALastRoundCharacter::StopMoving()
+{
+	GetLastRoundMovement().SetWallRunInput(false);
+}
+
+ULastRoundMovementComponent& ALastRoundCharacter::GetLastRoundMovement() const
+{
+	return *CastChecked<ULastRoundMovementComponent>(GetCharacterMovement());
 }
 
 void ALastRoundCharacter::Look(const FInputActionValue& Value)
@@ -198,6 +225,11 @@ void ALastRoundCharacter::Look(const FInputActionValue& Value)
 
 void ALastRoundCharacter::StartJumping()
 {
+	if (GetLastRoundMovement().TryWallJump())
+	{
+		return;
+	}
+
 	if (MovementSettingsBeforeSlide.IsSet())
 	{
 		StopSliding();

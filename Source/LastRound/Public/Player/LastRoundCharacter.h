@@ -11,6 +11,7 @@ class UCameraComponent;
 class UEnhancedInputLocalPlayerSubsystem;
 class UInputAction;
 class UInputMappingContext;
+class ULastRoundMovementComponent;
 class UStaticMeshComponent;
 class UWeaponComponent;
 struct FInputActionValue;
@@ -22,7 +23,7 @@ class LASTROUND_API ALastRoundCharacter : public ACharacter
 	GENERATED_BODY()
 
 public:
-	ALastRoundCharacter();
+	ALastRoundCharacter(const FObjectInitializer& ObjectInitializer);
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -66,6 +67,8 @@ private:
 	};
 
 	void Move(const FInputActionValue& Value);
+	void StopMoving();
+	ULastRoundMovementComponent& GetLastRoundMovement() const;
 	void Look(const FInputActionValue& Value);
 	void StartJumping();
 	void Fire();
@@ -154,9 +157,13 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Slide", meta = (ClampMin = "0.0", ClampMax = "179.0", Units = "deg"))
 	float SlideLookYawLimit = 60.0f;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Wall Run", meta = (ClampMin = "0.0", ClampMax = "15.0", Units = "deg"))
+	float WallRunCameraLean = 8.0f;
+
 	float WalkSpeed = 0.0f;
 	bool bSprintInputHeld = false;
 	float SprintFOVOffset = 0.0f;
+	float WallRunCameraRoll = 0.0f;
 	TOptional<FSprintSpeedBlend> SprintSpeedBlend;
 	TOptional<FSlideMovementSettings> MovementSettingsBeforeSlide;
 	TOptional<FSlideCameraBlend> SlideCameraBlend;
