@@ -69,6 +69,7 @@ private:
 	void Look(const FInputActionValue& Value);
 	void StartJumping();
 	void Fire();
+	void RecallBullet();
 	void StartSprinting();
 	void StopSprinting();
 	void BlendSprintSpeed(float TargetSpeed, float Duration);
@@ -113,6 +114,9 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> FireAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> RecallAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Movement|Sprint", meta = (ClampMin = "0.0", Units = "cm/s"))
 	float SprintSpeed = 850.0f;

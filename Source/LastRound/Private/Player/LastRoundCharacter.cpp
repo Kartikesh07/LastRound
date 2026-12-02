@@ -140,6 +140,11 @@ void ALastRoundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 		EnhancedInput->BindAction(FireAction, ETriggerEvent::Started, this, &ALastRoundCharacter::Fire);
 	}
 
+	if (RecallAction)
+	{
+		EnhancedInput->BindAction(RecallAction, ETriggerEvent::Started, this, &ALastRoundCharacter::RecallBullet);
+	}
+
 	if (const APlayerController* PlayerController = GetController<APlayerController>())
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
@@ -209,6 +214,11 @@ void ALastRoundCharacter::StartJumping()
 void ALastRoundCharacter::Fire()
 {
 	Weapon->TryFire();
+}
+
+void ALastRoundCharacter::RecallBullet()
+{
+	Weapon->TryRecall();
 }
 
 void ALastRoundCharacter::StartSprinting()

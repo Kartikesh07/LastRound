@@ -6,18 +6,85 @@
 #include "GameFramework/Pawn.h"
 #include "Weapon/BulletProjectile.h"
 
+void UWeaponComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	SpawnBullet();
+}
+
+void UWeaponComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (Bullet)
+	{
+		Bullet->OnDestroyed.RemoveDynamic(this, &UWeaponComponent::HandleBulletDestroyed);
+		Bullet->Destroy();
+		Bullet = nullptr;
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void UWeaponComponent::SpawnBullet()
+{
+	UWorld* World = GetWorld();
+	APawn* Shooter = Cast<APawn>(GetOwner());
+	if (!World || !Shooter || !ProjectileClass)
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = Shooter;
+	SpawnParams.Instigator = Shooter;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	// Location only: the muzzle's scale must not leak into the bullet's size.
+	Bullet = World->SpawnActor<ABulletProjectile>(ProjectileClass, GetComponentLocation(), GetComponentRotation(), SpawnParams);
+	if (Bullet)
+	{
+		Bullet->OnDestroyed.AddDynamic(this, &UWeaponComponent::HandleBulletDestroyed);
+	}
+}
+
+void UWeaponComponent::HandleBulletDestroyed(AActor* DestroyedActor)
+{
+	Bullet = nullptr;
+
+	const UWorld* World = GetWorld();
+	if (World && !World->bIsTearingDown && IsValid(GetOwner()))
+	{
+		SpawnBullet();
+	}
+}
+
 bool UWeaponComponent::CanFire() const
 {
-	const UWorld* World = GetWorld();
-	return World && ProjectileClass && World->GetTimeSeconds() >= NextFireTime;
+	return Bullet && Bullet->GetState() == EBulletState::Ready;
+}
+
+bool UWeaponComponent::TryRecall()
+{
+	if (!Bullet || !Bullet->Recall(this))
+	{
+		return false;
+	}
+
+	OnRecalled.Broadcast();
+	return true;
 }
 
 bool UWeaponComponent::TryFire()
 {
 	APawn* Shooter = Cast<APawn>(GetOwner());
 	const AController* Controller = Shooter ? Shooter->GetController() : nullptr;
-	if (!Controller || !CanFire())
+	if (!Controller)
 	{
+		return false;
+	}
+
+	if (!CanFire())
+	{
+		OnFireDenied.Broadcast();
 		return false;
 	}
 
@@ -29,6 +96,7 @@ bool UWeaponComponent::TryFire()
 	const FVector TraceEnd = ViewLocation + ViewDirection * AimTraceDistance;
 
 	// Query with the bullet's own collision so the aim point is something the bullet can actually hit.
+	// The class default is used because the live bullet has its collision switched off while it is ready.
 	const USphereComponent* BulletCollision = ProjectileClass.GetDefaultObject()->GetCollisionComponent();
 	const FName BulletProfile = BulletCollision->GetCollisionProfileName();
 	const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(WeaponAim), false, Shooter);
@@ -48,19 +116,11 @@ bool UWeaponComponent::TryFire()
 		SpawnLocation = ViewLocation;
 	}
 
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = Shooter;
-	SpawnParams.Instigator = Shooter;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	ABulletProjectile* Projectile = World->SpawnActor<ABulletProjectile>(
-		ProjectileClass, SpawnLocation, (AimPoint - SpawnLocation).Rotation(), SpawnParams);
-	if (!Projectile)
+	if (!Bullet->Launch(SpawnLocation, AimPoint - SpawnLocation))
 	{
 		return false;
 	}
 
-	NextFireTime = World->GetTimeSeconds() + FireInterval;
-	OnFired.Broadcast(Projectile);
+	OnFired.Broadcast(Bullet);
 	return true;
 }
